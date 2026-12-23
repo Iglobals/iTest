@@ -198,9 +198,75 @@
             });
         }
 
-        // 10. PWA Service Worker Registration + Web Push Manager (iOS 16.4+ PWA & Android)
+        // 10. PWA Service Worker Registration + Native-App Instant Nav & Background Tab Prefetch
         if ('serviceWorker' in navigator && !document.documentElement.dataset.qaMode) {
             navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+        }
+
+        // Instant top progress bar & optimistic active tab feedback on navigation
+        if (!document.documentElement.dataset.qaMode) {
+            let bar = document.getElementById('omrTopProgress');
+            if (!bar) {
+                bar = document.createElement('div');
+                bar.id = 'omrTopProgress';
+                document.body.appendChild(bar);
+            }
+            const showBar = () => {
+                bar.classList.remove('done');
+                bar.classList.add('loading');
+            };
+            window.addEventListener('pageshow', () => {
+                bar.classList.remove('loading');
+                bar.classList.add('done');
+            });
+
+            // Warm up internal links on touchstart/pointerdown (~120ms head start before click)
+            const prefetched = new Set([window.location.pathname]);
+            const warmUrl = (href) => {
+                try {
+                    const u = new URL(href, window.location.origin);
+                    if (u.origin !== window.location.origin) return;
+                    if (u.pathname.startsWith('/auth/') || u.pathname.startsWith('/exam/') || u.pathname.startsWith('/account/export')) return;
+                    if (prefetched.has(u.pathname + u.search)) return;
+                    prefetched.add(u.pathname + u.search);
+                    fetch(u.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } }).catch(() => {});
+                } catch (_) {}
+            };
+
+            document.addEventListener('pointerdown', (e) => {
+                const a = e.target.closest && e.target.closest('a[href]');
+                if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+                const href = a.getAttribute('href') || '';
+                if (!href.startsWith('/') || href.startsWith('//')) return;
+                warmUrl(href);
+            }, { passive: true });
+
+            document.addEventListener('click', (e) => {
+                const a = e.target.closest && e.target.closest('a[href]');
+                if (!a || a.target === '_blank' || a.hasAttribute('download') || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                const href = a.getAttribute('href') || '';
+                if (!href.startsWith('/') || href.startsWith('//') || href.startsWith('/#') || href.includes('/export-data')) return;
+                // Optimistically switch active tab immediately on tap
+                const tabItem = a.closest('.tabbar .t, .side .nav-i');
+                if (tabItem && tabItem.parentElement) {
+                    tabItem.parentElement.querySelectorAll('.on').forEach(el => el.classList.remove('on'));
+                    tabItem.classList.add('on');
+                }
+                showBar();
+            });
+
+            // Silently prefetch the 5 main student tabs in the background when idle
+            const mainTabs = ['/dashboard', '/practice', '/mocks', '/performance', '/assistant'];
+            if (mainTabs.includes(window.location.pathname)) {
+                const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 900));
+                idle(() => {
+                    mainTabs.forEach((p, idx) => {
+                        if (p !== window.location.pathname) {
+                            setTimeout(() => warmUrl(p), idx * 250);
+                        }
+                    });
+                });
+            }
         }
     });
 

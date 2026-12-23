@@ -1022,6 +1022,29 @@ body {
     }
 }
 
+/* Native-App Instant Top Navigation Progress Bar */
+#omrTopProgress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0;
+    background: var(--shade, #C8F03C);
+    box-shadow: 0 0 10px rgba(200, 240, 60, 0.75);
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: width 320ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
+}
+#omrTopProgress.loading {
+    opacity: 1;
+    width: 78%;
+}
+#omrTopProgress.done {
+    width: 100%;
+    opacity: 0;
+}
+
 /* Student screens: shared inset for the bar, composer and scroll clearance. */
 .comp-mobile {
     --omr-safe-bottom: env(safe-area-inset-bottom, 0px);

@@ -164,7 +164,7 @@ def _greeting_prefix() -> str:
     return 'Good evening'
 
 
-def build_shell_vm(user=None, qa_screen: str = '') -> dict:
+def build_shell_vm(user=None, qa_screen: str = '', include_analytics: bool = True) -> dict:
     _, price_fmt = get_dynamic_bundle_price()
     cur_sess = get_current_academic_session()
     default_sess = cur_sess.name if cur_sess else '2026/2027'
@@ -243,7 +243,7 @@ def build_shell_vm(user=None, qa_screen: str = '') -> dict:
     cat_code = prof.exam_category.code if (prof and prof.exam_category) else 'JUPEB'
     sess_name = prof.academic_session.name if (prof and prof.academic_session) else default_sess
 
-    analytics = get_student_analytics(user)
+    analytics = get_student_analytics(user) if include_analytics else {'weak_areas': [], 'subject_stats': [], 'topic_analytics': []}
     ent = get_student_entitlement_summary(user)
     unread = Notification.query.filter_by(user_id=user.id, is_read=False).count()
 
@@ -616,7 +616,7 @@ def build_practice_topics_vm(user, subject_id: int | None = None, preselect_topi
 
 
 def build_history_vm(user, qa_screen: str = '') -> dict:
-    shell = build_shell_vm(user, qa_screen=qa_screen)
+    shell = build_shell_vm(user, qa_screen=qa_screen, include_analytics=False)
     if qa_screen:
         items = [
             {'id': 'd1', 'kind': 'Mock', 'title': 'Chemistry Mock 2', 'meta': 'Thu 3 Dec · 60 Qs · 1h 30m', 'score': '72%', 'week': 'this'},
@@ -660,7 +660,7 @@ def build_history_vm(user, qa_screen: str = '') -> dict:
 
 
 def build_mocks_vm(user, qa_screen: str = '') -> dict:
-    shell = build_shell_vm(user, qa_screen=qa_screen)
+    shell = build_shell_vm(user, qa_screen=qa_screen, include_analytics=False)
     if qa_screen:
         return {
             'shell': shell,
@@ -1184,7 +1184,7 @@ def build_keypoints_vm(user, qa_screen: str = '') -> dict:
 
 
 def build_notifications_vm(user, qa_screen: str = '') -> dict:
-    shell = build_shell_vm(user, qa_screen=qa_screen)
+    shell = build_shell_vm(user, qa_screen=qa_screen, include_analytics=False)
     if qa_screen:
         return {
             'shell': shell,
@@ -1217,7 +1217,7 @@ def build_notifications_vm(user, qa_screen: str = '') -> dict:
 
 
 def build_account_vm(user, qa_screen: str = '') -> dict:
-    shell = build_shell_vm(user, qa_screen=qa_screen)
+    shell = build_shell_vm(user, qa_screen=qa_screen, include_analytics=False)
     categories = ExamCategory.query.filter_by(is_active=True).order_by(ExamCategory.display_order.asc()).all()
     sessions = AcademicSession.query.filter_by(is_active=True).order_by(AcademicSession.is_current.desc(), AcademicSession.id.desc()).all()
     subjects = Subject.query.filter_by(is_active=True).order_by(Subject.display_order.asc(), Subject.name.asc()).all()
@@ -1273,7 +1273,7 @@ def build_account_vm(user, qa_screen: str = '') -> dict:
 
 
 def build_result_vm(user, attempt: AssessmentAttempt | None = None, qa_screen: str = '') -> dict:
-    shell = build_shell_vm(user, qa_screen=qa_screen)
+    shell = build_shell_vm(user, qa_screen=qa_screen, include_analytics=False)
     if qa_screen or not attempt:
         seq = list('ooooxooooooxooo-oooxoooooo-xoooooxooo-oooxooxooooo-ooxoo-oxo-o'[:60])
         rtop = [
@@ -1393,7 +1393,7 @@ def build_result_vm(user, attempt: AssessmentAttempt | None = None, qa_screen: s
 
 
 def build_review_vm(user, attempt: AssessmentAttempt | None = None, qa_screen: str = '') -> dict:
-    shell = build_shell_vm(user, qa_screen=qa_screen)
+    shell = build_shell_vm(user, qa_screen=qa_screen, include_analytics=False)
     if qa_screen or not attempt:
         return {
             'shell': shell,

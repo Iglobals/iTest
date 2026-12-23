@@ -59,6 +59,7 @@
         <div class="row between" style="margin-top:4px">
           <div class="row" style="gap:10px"><a href="/mocks" class="icon-btn flat" aria-label="Back">{{ omr_icon('arrow-left') }}</a><span class="t-sm muted">Mock exams / Results</span></div>
           <div class="row" style="gap:8px">
+            <button type="button" class="btn btn-ghost btn-sm" id="omrShareResultDesk">{{ omr_icon('share') }}Share card</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">{{ omr_icon('download') }}Download PDF</button>
             <a href="{{ vm.do_next.review_url }}" class="btn btn-ink btn-sm">Review answers</a>
           </div>
@@ -147,37 +148,245 @@
     </div>
   </div>
 </div>
+
+<!-- Designed iTEST Result Share Card Sheet (Desktop + Mobile) -->
+<div class="omr-sheet-wrap hidden" id="omrShareCardSheet" data-omr-sheet>
+  <div class="scrim" onclick="omrCloseSheet('omrShareCardSheet')"></div>
+  <div class="sheet" style="max-width:440px">
+    <div class="grab"></div>
+    <div class="row between" style="margin-bottom:12px">
+      <b style="font-size:18px">Share iTEST Result Card</b>
+      <button type="button" class="icon-btn flat" aria-label="Close" onclick="omrCloseSheet('omrShareCardSheet')">{{ omr_icon('x') }}</button>
+    </div>
+    <div style="border-radius:20px;overflow:hidden;background:#141512;box-shadow:var(--e2);margin-bottom:14px">
+      <img id="omrShareCardPreview" alt="Designed iTEST result card preview" style="display:block;width:100%;height:auto">
+    </div>
+    <div class="stack" style="--gap:8px">
+      <button type="button" class="btn btn-ink btn-lg btn-block" id="omrShareNativeBtn">{{ omr_icon('share') }}Share card image</button>
+      <div class="row" style="gap:8px">
+        <button type="button" class="btn btn-ghost btn-block" style="flex:1" id="omrDownloadCardBtn">{{ omr_icon('download') }}Save image</button>
+        <button type="button" class="btn btn-ghost btn-block" style="flex:1" id="omrCopyCardLinkBtn">{{ omr_icon('link-2') }}Copy link</button>
+      </div>
+    </div>
+    <p id="omrShareCardHint" class="t-xs meta" style="text-align:center;margin-top:10px">Anyone with the link can verify this result on itest.ng.</p>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script>
 (() => {
-  const button = document.getElementById('omrShareResult');
-  const status = document.getElementById('omrShareStatus');
-  const manual = document.getElementById('omrShareManual');
-  // Share the summary, not a private attempt or proctoring link.
-  const text = "My iTEST result: " + {{ vm.score_pct|tojson }} +
-    "% score · " + {{ vm.acc_pct|tojson }} + "% accuracy.";
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    status.textContent = '';
-    manual.hidden = true;
+  const data = {
+    attemptId: {{ vm.attempt_id|tojson }},
+    studentName: {{ vm.shell.first_name|tojson }},
+    catCode: {{ vm.shell.cat_code|tojson }},
+    eyebrow: {{ vm.eyebrow|tojson }},
+    score: {{ vm.score_pct|tojson }},
+    acc: {{ vm.acc_pct|tojson }},
+    correct: {{ vm.correct_q|tojson }},
+    wrong: {{ vm.wrong_q|tojson }},
+    skipped: {{ vm.skipped_q|tojson }},
+    total: {{ vm.total_q|tojson }},
+    tried: {{ vm.tried_q|tojson }},
+    duration: {{ vm.dur_mob|tojson }},
+    bubbles: {{ vm.bubbles|tojson }}
+  };
+  const verifyUrl = window.location.origin + '/r/' + encodeURIComponent(data.attemptId);
+  const shareText = `${data.studentName} scored ${data.score}% (${data.acc}% accuracy) on iTEST — ${data.eyebrow}. Check it out: ${verifyUrl}`;
+  let cachedBlob = null;
+  let cachedDataUrl = '';
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  async function renderResultCardPng() {
+    if (cachedBlob && cachedDataUrl) return { blob: cachedBlob, dataUrl: cachedDataUrl };
+    const W = 1080, H = 1350;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#F4F2EC';
+    ctx.fillRect(0, 0, W, H);
+
+    const pad = 54;
+    const cw = W - pad * 2, ch = H - pad * 2;
+    roundRect(ctx, pad, pad, cw, ch, 56);
+    ctx.fillStyle = '#141512';
+    ctx.fill();
+
+    ctx.save();
+    roundRect(ctx, pad, pad, cw, ch, 56);
+    ctx.clip();
+    ctx.fillStyle = '#C8F03C';
+    ctx.fillRect(pad, pad, cw, 16);
+    ctx.restore();
+
     try {
+      const logoImg = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = '/static/brand/itest-2-tick-reverse.png';
+      });
+      const lh = 56;
+      const lw = (logoImg.width / logoImg.height) * lh;
+      ctx.drawImage(logoImg, pad + 60, pad + 66, lw, lh);
+    } catch (_) {
+      ctx.fillStyle = '#F4F2EC';
+      ctx.font = '800 44px "Bricolage Grotesque", sans-serif';
+      ctx.fillText('iTEST', pad + 60, pad + 112);
+    }
+
+    const pillW = 310, pillH = 52, pillX = W - pad - 60 - pillW, pillY = pad + 68;
+    roundRect(ctx, pillX, pillY, pillW, pillH, 26);
+    ctx.fillStyle = '#C8F03C';
+    ctx.fill();
+    ctx.fillStyle = '#141512';
+    ctx.font = '700 22px "Geist Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('VERIFIED RESULT', pillX + pillW / 2, pillY + 34);
+    ctx.textAlign = 'left';
+
+    ctx.fillStyle = 'rgba(244,242,236,0.58)';
+    ctx.font = '600 24px "Geist Mono", monospace';
+    ctx.fillText(`${data.catCode} · ${data.duration}`.toUpperCase(), pad + 60, pad + 198);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 48px "Bricolage Grotesque", sans-serif';
+    const titleStr = String(data.eyebrow || 'iTEST Assessment').slice(0, 38);
+    ctx.fillText(titleStr, pad + 60, pad + 260);
+
+    ctx.fillStyle = 'rgba(244,242,236,0.75)';
+    ctx.font = '500 28px "Geist", sans-serif';
+    ctx.fillText(`Sat by ${data.studentName}`, pad + 60, pad + 312);
+
+    const boxY = pad + 360, boxH = 290;
+    roundRect(ctx, pad + 60, boxY, cw - 120, boxH, 36);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fill();
+
+    ctx.fillStyle = '#C8F03C';
+    ctx.font = '800 132px "Bricolage Grotesque", sans-serif';
+    ctx.fillText(`${data.score}%`, pad + 104, boxY + 168);
+    ctx.fillStyle = 'rgba(244,242,236,0.74)';
+    ctx.font = '600 26px "Geist", sans-serif';
+    ctx.fillText(`Score · ${data.correct} of ${data.total}`, pad + 104, boxY + 230);
+
+    const col2X = pad + 510;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 132px "Bricolage Grotesque", sans-serif';
+    ctx.fillText(`${data.acc}%`, col2X, boxY + 168);
+    ctx.fillStyle = 'rgba(244,242,236,0.74)';
+    ctx.font = '600 26px "Geist", sans-serif';
+    ctx.fillText(`Accuracy · ${data.correct} of ${data.tried} tried`, col2X, boxY + 230);
+
+    const bubList = (data.bubbles || []).slice(0, 45);
+    const cols = 15;
+    const gridX = pad + 60, gridY = boxY + boxH + 62;
+    const gap = (cw - 120) / cols;
+    bubList.forEach((b, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const cx = gridX + col * gap + gap * 0.42;
+      const cy = gridY + row * 56 + 20;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      if (b === 'o') {
+        ctx.fillStyle = '#C8F03C';
+        ctx.fill();
+      } else if (b === 'x') {
+        ctx.fillStyle = '#FF5630';
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(244,242,236,0.35)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    });
+
+    const legY = gridY + Math.max(1, Math.ceil(bubList.length / cols)) * 56 + 44;
+    ctx.font = '500 24px "Geist", sans-serif';
+    ctx.fillStyle = 'rgba(244,242,236,0.75)';
+    ctx.fillText(`${data.correct} correct   ·   ${data.wrong} wrong   ·   ${data.skipped} skipped`, pad + 60, legY);
+
+    const footY = H - pad - 110;
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pad + 60, footY - 36);
+    ctx.lineTo(W - pad - 60, footY - 36);
+    ctx.stroke();
+
+    ctx.fillStyle = '#C8F03C';
+    ctx.font = '700 26px "Bricolage Grotesque", sans-serif';
+    ctx.fillText('Sit your exam twice. First, here.', pad + 60, footY + 12);
+
+    ctx.fillStyle = 'rgba(244,242,236,0.6)';
+    ctx.font = '500 22px "Geist Mono", monospace';
+    ctx.fillText(`itest.ng/r/${String(data.attemptId).slice(0, 12)}`, pad + 60, footY + 52);
+
+    cachedDataUrl = canvas.toDataURL('image/png');
+    cachedBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    return { blob: cachedBlob, dataUrl: cachedDataUrl };
+  }
+
+  async function openShareCard() {
+    const preview = document.getElementById('omrShareCardPreview');
+    omrOpenSheet('omrShareCardSheet');
+    const { dataUrl } = await renderResultCardPng();
+    if (preview) preview.src = dataUrl;
+  }
+
+  document.getElementById('omrShareResult')?.addEventListener('click', openShareCard);
+  document.getElementById('omrShareResultDesk')?.addEventListener('click', openShareCard);
+
+  document.getElementById('omrShareNativeBtn')?.addEventListener('click', async () => {
+    const { blob } = await renderResultCardPng();
+    const file = blob ? new File([blob], `itest-result-${data.score}pct.png`, { type: 'image/png' }) : null;
+    try {
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: 'My iTEST Result', text: shareText, files: [file] });
+        return;
+      }
       if (typeof navigator.share === 'function') {
-        try { await navigator.share({ title: 'My iTEST result', text }); return; }
-        catch (error) { if (error.name === 'AbortError') return; }
+        await navigator.share({ title: 'My iTEST Result', text: shareText, url: verifyUrl });
+        return;
       }
-      try {
-        if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
-        await navigator.clipboard.writeText(text);
-        status.textContent = 'Result summary copied.';
-      } catch (_) {
-        manual.hidden = false;
-        manual.value = text;
-        manual.focus();
-        manual.select();
-        status.textContent = 'Copy this result summary to share it.';
-      }
-    } finally { button.disabled = false; }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+    document.getElementById('omrDownloadCardBtn')?.click();
+    if (window.omrToast) omrToast('Card saved — share it anywhere!');
+  });
+
+  document.getElementById('omrDownloadCardBtn')?.addEventListener('click', async () => {
+    const { dataUrl } = await renderResultCardPng();
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `itest-result-${data.score}pct.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (window.omrToast) omrToast('Result card image saved');
+  });
+
+  document.getElementById('omrCopyCardLinkBtn')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(verifyUrl);
+      if (window.omrToast) omrToast('Verification link copied');
+    } catch (_) {
+      const manual = document.getElementById('omrShareManual');
+      if (manual) { manual.hidden = false; manual.value = verifyUrl; manual.select(); }
+    }
   });
 })();
 </script>

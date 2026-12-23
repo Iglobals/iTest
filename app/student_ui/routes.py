@@ -452,6 +452,57 @@ def result_proctoring(attempt_id):
     return render_template('omr/proctoring.html', vm=vm)
 
 
+@student_ui_bp.route('/r/<attempt_id>')
+def public_result_card(attempt_id):
+    """Public, privacy-safe iTEST result verification card for shared links."""
+    att = db.session.get(AssessmentAttempt, attempt_id)
+    if not att or att.status not in ('submitted', 'timed_out'):
+        abort(404)
+    student = att.user
+    first_name = ((student.full_name or 'Candidate').strip().split()[0]) if student else 'Candidate'
+    cat_code = (
+        student.profile.exam_category.code
+        if (student and student.profile and student.profile.exam_category)
+        else 'JUPEB'
+    )
+    resp_map = {str(r.question_id): r for r in att.responses}
+    order = att.question_order or [str(q.get('id')) for q in (att.question_snapshot or [])]
+    bubbles = []
+    for qid in order[:60]:
+        r = resp_map.get(str(qid))
+        if not r or not r.is_attempted:
+            bubbles.append('-')
+        elif r.is_correct:
+            bubbles.append('o')
+        else:
+            bubbles.append('x')
+    tot_q = int(att.total_questions or len(bubbles) or 1)
+    cor_q = int(att.correct_count or 0)
+    wrg_q = int(att.incorrect_count or 0)
+    skp_q = int(att.unanswered_count or max(0, tot_q - cor_q - wrg_q))
+    trd_q = int(att.attempted_count or (cor_q + wrg_q))
+    mins, secs = divmod(int(att.time_spent_secs or 0), 60)
+    hrs, mins = divmod(mins, 60)
+    dur_s = f'{hrs}h {mins:02d}m' if hrs else f'{mins}m {secs:02d}s'
+    vm = {
+        'attempt_id': att.id,
+        'student_first': first_name,
+        'cat_code': cat_code,
+        'exam_title': att.title or 'iTEST Assessment',
+        'date_str': att.submitted_at.strftime('%d %b %Y') if att.submitted_at else '',
+        'duration_str': dur_s,
+        'score_pct': int(round(float(att.score_pct or 0))),
+        'acc_pct': int(round(float(att.accuracy_pct or 0))),
+        'total_q': tot_q,
+        'tried_q': trd_q,
+        'correct_q': cor_q,
+        'wrong_q': wrg_q,
+        'skipped_q': skp_q,
+        'bubbles': bubbles,
+    }
+    return render_template('omr/result_public.html', vm=vm)
+
+
 @student_ui_bp.route('/performance')
 @require_auth_or_qa()
 def performance():

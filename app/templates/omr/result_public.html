@@ -1,0 +1,64 @@
+{% extends "omr/base.html" %}
+{% set title = vm.student_first ~ "'s iTEST Result — " ~ vm.score_pct ~ "% Score" %}
+{% block head %}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="iTEST by IGLOBALS Educational Services">
+<meta property="og:title" content="{{ vm.student_first }} scored {{ vm.score_pct }}% ({{ vm.acc_pct }}% accuracy) on iTEST">
+<meta property="og:description" content="{{ vm.exam_title }} · {{ vm.correct_q }}/{{ vm.total_q }} correct on iTEST. Sit your JUPEB &amp; IJMB exam twice. First, here.">
+<meta property="og:image" content="{{ request.url_root.rstrip('/') }}/static/brand/itest-pwa-512.png">
+<meta name="twitter:card" content="summary_large_image">
+{% endblock %}
+
+{% block body %}
+<div style="min-height:100vh;background:var(--paper);display:flex;flex-direction:column">
+  <header style="padding:calc(16px + env(safe-area-inset-top, 0px)) 20px 14px;max-width:560px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between">
+    <a href="/?landing=1" style="text-decoration:none;display:inline-flex">{{ omr_logo(22) }}</a>
+    <a href="/register" class="btn btn-ink btn-sm">Try iTEST {{ omr_icon('arrow-right') }}</a>
+  </header>
+
+  <main style="max-width:560px;width:100%;margin:0 auto;padding:8px 18px 48px;flex:1">
+    <div style="border-radius:30px;background:var(--ink);color:var(--paper);padding:26px 24px 24px;box-shadow:0 24px 56px rgba(20,21,18,.18);position:relative;overflow:hidden">
+      <div style="position:absolute;top:0;left:0;right:0;height:6px;background:var(--shade)"></div>
+
+      <div class="row between" style="gap:10px;align-items:center">
+        {{ omr_logo(18, night=True) }}
+        <span class="pill pill-mono pill-shade" style="height:24px;font-size:10.5px;padding:0 10px">{{ omr_icon('badge-check', 'width:13px;height:13px') }}Verified iTEST result</span>
+      </div>
+
+      <div style="margin-top:22px">
+        <div class="mono t-xs" style="color:rgba(244,242,236,.58)">{{ vm.cat_code }} · {{ vm.date_str }}</div>
+        <h1 class="d3" style="font-size:26px;margin-top:6px;color:#fff;line-height:1.15">{{ vm.exam_title }}</h1>
+        <div class="t-sm" style="color:rgba(244,242,236,.72);margin-top:6px">Sat by <b style="color:#fff">{{ vm.student_first }}</b> · {{ vm.duration_str }}</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px;padding:18px;border-radius:20px;background:rgba(255,255,255,.06)">
+        <div>
+          <div class="kicker-num num" style="font-size:64px;color:var(--shade);line-height:1">{{ vm.score_pct }}<span style="font-size:28px">%</span></div>
+          <div class="t-xs" style="color:rgba(244,242,236,.68);margin-top:6px">Score · {{ vm.correct_q }} of {{ vm.total_q }}</div>
+        </div>
+        <div>
+          <div class="kicker-num num" style="font-size:64px;color:#fff;line-height:1">{{ vm.acc_pct }}<span style="font-size:28px;color:rgba(244,242,236,.6)">%</span></div>
+          <div class="t-xs" style="color:rgba(244,242,236,.68);margin-top:6px">Accuracy · {{ vm.correct_q }} of {{ vm.tried_q }} tried</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(15,1fr);gap:5px;margin-top:18px">
+        {% for r in vm.bubbles[:45] %}
+        <span class="bub {{ 'on' if r=='o' else ('bad' if r=='x' else '') }}" style="--s:16px;{% if r=='-' %}background:transparent;box-shadow:inset 0 0 0 1.25px rgba(244,242,236,.35){% endif %}"></span>
+        {% endfor %}
+      </div>
+
+      <div class="row between t-xs" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.1);color:rgba(244,242,236,.55)">
+        <span>{{ vm.correct_q }} correct · {{ vm.wrong_q }} wrong · {{ vm.skipped_q }} skipped</span>
+        <span class="mono">itest.ng</span>
+      </div>
+    </div>
+
+    <div class="card" style="padding:20px;margin-top:16px;text-align:center">
+      <div class="d3" style="font-size:22px">Sit your exam twice. First, here.</div>
+      <p class="t-sm muted" style="margin-top:6px">Timed JUPEB and IJMB mocks, marked the moment you submit, with every weak topic named.</p>
+      <a href="/register" class="btn btn-ink btn-lg btn-block" style="margin-top:16px">Get started on iTEST {{ omr_icon('arrow-right') }}</a>
+    </div>
+  </main>
+</div>
+{% endblock %}

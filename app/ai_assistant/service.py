@@ -1,4 +1,5 @@
 """Grounded AI Academic Assistant service (PRD 4.12)."""
+import os
 from datetime import datetime
 import requests
 from flask import current_app
@@ -91,22 +92,37 @@ def ask_academic_assistant(user, prompt: str, subject_id: int | None = None,
             f"- {k.title}: {k.description or k.external_url}" for k in kp_refs
         )
 
-    gemini_key = current_app.config.get('GEMINI_API_KEY')
-    openai_key = current_app.config.get('OPENAI_API_KEY')
+    gemini_key = (current_app.config.get('GEMINI_API_KEY') or os.environ.get('GEMINI_API_KEY') or '').strip()
+    openai_key = (current_app.config.get('OPENAI_API_KEY') or os.environ.get('OPENAI_API_KEY') or '').strip()
     answer_text = None
     provider = 'grounded-study-engine'
     tokens_used = 0
 
+    # Include last 4 turns for natural multi-turn follow-ups ("Explain it simpler", "Give me 5 like this")
+    recent_turns = (
+        AIConversation.query.filter_by(user_id=user.id)
+        .order_by(AIConversation.created_at.desc())
+        .limit(4)
+        .all()
+    )
+    recent_turns.reverse()
+
     if gemini_key:
         try:
-            model = current_app.config.get('AI_MODEL') or 'gemini-2.0-flash'
+            model = (current_app.config.get('AI_MODEL') or os.environ.get('AI_MODEL') or 'gemini-2.5-flash').strip()
+            contents = []
+            for turn in recent_turns:
+                contents.append({'role': 'user', 'parts': [{'text': turn.prompt[:1000]}]})
+                contents.append({'role': 'model', 'parts': [{'text': turn.response[:1500]}]})
+            contents.append({'role': 'user', 'parts': [{'text': prompt}]})
             resp = requests.post(
                 f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}',
                 json={
                     'systemInstruction': {'parts': [{'text': system_prompt}]},
-                    'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
+                    'contents': contents,
+                    'generationConfig': {'temperature': 0.35, 'maxOutputTokens': 1024},
                 },
-                timeout=20,
+                timeout=22,
             )
             if resp.ok:
                 payload = resp.json()
@@ -120,19 +136,21 @@ def ask_academic_assistant(user, prompt: str, subject_id: int | None = None,
 
     if not answer_text and openai_key:
         try:
-            model = current_app.config.get('AI_MODEL') or 'gpt-4o-mini'
+            model = (current_app.config.get('AI_MODEL') or os.environ.get('AI_MODEL') or 'gpt-4o-mini').strip()
+            messages = [{'role': 'system', 'content': system_prompt}]
+            for turn in recent_turns:
+                messages.append({'role': 'user', 'content': turn.prompt[:1000]})
+                messages.append({'role': 'assistant', 'content': turn.response[:1500]})
+            messages.append({'role': 'user', 'content': prompt})
             resp = requests.post(
                 'https://api.openai.com/v1/chat/completions',
                 headers={'Authorization': f'Bearer {openai_key}'},
                 json={
                     'model': model,
-                    'messages': [
-                        {'role': 'system', 'content': system_prompt},
-                        {'role': 'user', 'content': prompt},
-                    ],
-                    'temperature': 0.3,
+                    'messages': messages,
+                    'temperature': 0.35,
                 },
-                timeout=20,
+                timeout=22,
             )
             if resp.ok:
                 payload = resp.json()

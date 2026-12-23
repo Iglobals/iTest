@@ -319,7 +319,7 @@ def log_proctor_event(attempt_id):
     if attempt.mode == 'practice':
         return jsonify({'ignored': True}), 200
 
-    proctoring_enabled = get_bool_setting('proctoring_phase_enabled', False) and bool(
+    proctoring_enabled = get_bool_setting('proctoring_phase_enabled', False) or bool(
         attempt.assessment and attempt.assessment.proctoring_enabled
     )
     if not proctoring_enabled:

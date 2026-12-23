@@ -64,7 +64,7 @@
         {% if vm.proctored or is_warn %}
         <span class="pill pill-white" style="height:36px;padding:0 6px 0 12px">
           <span style="width:8px;height:8px;border-radius:50%;background:var(--coral)"></span>Monitoring
-          <span style="width:40px;height:26px;border-radius:9px;background:linear-gradient(160deg,#3A3C35,#1C1D1A);position:relative;overflow:hidden">
+          <span id="proctorMiniCam" style="width:40px;height:26px;border-radius:9px;background:linear-gradient(160deg,#3A3C35,#1C1D1A);position:relative;overflow:hidden">
             <i style="position:absolute;left:14px;top:5px;width:12px;height:12px;border-radius:50%;background:#6B6D64"></i>
             <i style="position:absolute;left:8px;top:17px;width:24px;height:14px;border-radius:12px 12px 0 0;background:#6B6D64"></i>
           </span>
@@ -518,6 +518,16 @@ function confirmExamSubmit() { window.location.href = '/results/{{ vm.attempt_id
   render();
 })();
 </script>
+{% if vm.proctored and not vm.qa_mode %}
+<script>
+window.__ITEST_PROCTOR__ = {
+  enabled: true,
+  attemptId: {{ vm.attempt_id|tojson }},
+  csrf: document.querySelector('meta[name="csrf-token"]')?.content || ''
+};
+</script>
+<script src="{{ url_for('static', filename='js/omr-proctor.js', v='1.0') }}"></script>
+{% endif %}
 {% endif %}
 {% endif %}
 {% endblock %}

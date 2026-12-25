@@ -50,3 +50,45 @@ def history():
             for r in rows
         ]
     })
+
+
+@ai_bp.route('/status', methods=['GET'])
+@require_auth(redirect_on_fail=False)
+def status():
+    """Admin-only diagnostic endpoint to verify GEMINI_API_KEY & live Gemini connectivity on Vercel."""
+    import os
+    import requests
+    from flask import current_app
+    from app.services.config_service import get_bool_setting
+
+    if g.current_user.role not in ('platform_admin', 'content_admin'):
+        return jsonify({'error': 'Admin access required.'}), 403
+
+    gemini_key = (current_app.config.get('GEMINI_API_KEY') or os.environ.get('GEMINI_API_KEY') or '').strip()
+    openai_key = (current_app.config.get('OPENAI_API_KEY') or os.environ.get('OPENAI_API_KEY') or '').strip()
+    ai_enabled = get_bool_setting('ai_assistant_enabled', True)
+    masked = (gemini_key[:6] + '...' + gemini_key[-4:]) if len(gemini_key) > 12 else ('set' if gemini_key else '')
+
+    probe = {'ok': False, 'detail': 'No GEMINI_API_KEY found in Vercel environment variables.'}
+    if gemini_key:
+        for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'):
+            try:
+                r = requests.post(
+                    f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}',
+                    json={'contents': [{'role': 'user', 'parts': [{'text': 'Reply with OK'}]}]},
+                    timeout=12,
+                )
+                if r.ok:
+                    probe = {'ok': True, 'model': model, 'status': r.status_code, 'detail': 'Connected and responding live!'}
+                    break
+                probe = {'ok': False, 'model': model, 'status': r.status_code, 'detail': r.text[:300]}
+            except Exception as exc:
+                probe = {'ok': False, 'model': model, 'detail': str(exc)}
+
+    return jsonify({
+        'ai_enabled_in_admin': ai_enabled,
+        'gemini_key_present': bool(gemini_key),
+        'gemini_key_preview': masked,
+        'openai_key_present': bool(openai_key),
+        'gemini_live_probe': probe,
+    })

@@ -48,7 +48,7 @@
     {% if events %}
     <div class="table-scroll">
         <table class="clean-table">
-            <thead><tr><th>Time</th><th>Exam Session</th><th>Alert Type</th><th>Severity</th><th>Reviewed</th></tr></thead>
+            <thead><tr><th>Time</th><th>Exam Session</th><th>Alert Type</th><th>Severity</th><th>Snapshot</th><th>Reviewed</th></tr></thead>
             <tbody>
                 {% for ev in events %}
                 <tr>
@@ -56,6 +56,15 @@
                     <td class="mono" style="font-size:0.78rem;">{{ ev.attempt_id[:12] }}...</td>
                     <td>{{ ev.event_type }}</td>
                     <td><span class="badge badge-amber">{{ ev.severity }}</span></td>
+                    <td>
+                        {% if ev.evidence_metadata and ev.evidence_metadata.get('snapshot_b64') %}
+                        <a href="{{ ev.evidence_metadata.get('snapshot_b64') }}" target="_blank" rel="noopener">
+                            <img src="{{ ev.evidence_metadata.get('snapshot_b64') }}" alt="Flag snapshot" style="width:64px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--border-hairline);display:block">
+                        </a>
+                        {% else %}
+                        <span style="font-size:0.78rem;color:var(--ink-muted);">—</span>
+                        {% endif %}
+                    </td>
                     <td>{{ ev.reviewed_at.strftime('%d %b') if ev.reviewed_at else 'Pending' }}</td>
                 </tr>
                 {% endfor %}

@@ -109,7 +109,10 @@ def ask_academic_assistant(user, prompt: str, subject_id: int | None = None,
 
     if gemini_key:
         preferred = (current_app.config.get('AI_MODEL') or os.environ.get('AI_MODEL') or 'gemini-2.5-flash').strip()
-        candidate_models = [preferred] + [m for m in ('gemini-2.5-flash', 'gemini-2.0-flash') if m != preferred]
+        candidate_models = [preferred] + [
+            m for m in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash')
+            if m != preferred
+        ]
         contents = []
         for turn in recent_turns:
             contents.append({'role': 'user', 'parts': [{'text': turn.prompt[:1000]}]})

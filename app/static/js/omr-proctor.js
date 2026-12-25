@@ -1,7 +1,7 @@
 /* ==========================================================================
-   iTEST Client-Side AI Proctoring (MediaPipe Face Detection + Tab-Switch Guard)
+   iTEST Client-Side AI Proctoring (MediaPipe Face Detection + Head-Turn + Flag Snapshot)
    Runs 100% locally in the browser (zero video upload, zero API cost).
-   Logs reviewable metadata events only; never auto-disqualifies a student.
+   Logs reviewable metadata + optional single-frame JPEG on high flags only.
    ========================================================================== */
 (function () {
   const cfg = window.__ITEST_PROCTOR__;
@@ -11,27 +11,52 @@
   const SCAN_INTERVAL_MS = 3000;
   const lastLogged = {};
   let absentStreak = 0;
+  let lookAwayStreak = 0;
   let stream = null;
-  let videoEl = null;
+  let primaryVideo = null;
   let detector = null;
   let scanTimer = null;
 
   function timeStampNow() {
-    const d = new Date();
-    return d.toTimeString().slice(0, 8);
+    return new Date().toTimeString().slice(0, 8);
   }
 
-  function showNotice(msg) {
-    if (window.omrToast) {
-      window.omrToast(msg, 'error');
+  function setStatus(label, state) {
+    document.querySelectorAll('[data-proctor-label]').forEach(el => {
+      el.textContent = label;
+    });
+    document.querySelectorAll('[data-proctor-dot]').forEach(dot => {
+      dot.style.background = state === 'warn' ? 'var(--coral)' : 'var(--shade)';
+    });
+  }
+
+  function captureSnapshotB64() {
+    if (!primaryVideo || primaryVideo.readyState < 2) return '';
+    try {
+      const c = document.createElement('canvas');
+      c.width = 240;
+      c.height = 180;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(primaryVideo, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL('image/jpeg', 0.55);
+      return dataUrl.length <= 32000 ? dataUrl : '';
+    } catch (_) {
+      return '';
     }
   }
 
-  async function logEvent(eventType, severity, message, metadata) {
+  async function logEvent(eventType, severity, message, metadata, withSnapshot) {
     const now = Date.now();
     if (lastLogged[eventType] && (now - lastLogged[eventType]) < COOLDOWN_MS) return;
     lastLogged[eventType] = now;
-    if (message) showNotice(message);
+    if (message && window.omrToast) window.omrToast(message, 'error');
+
+    const payloadMeta = Object.assign({ client_time: timeStampNow() }, metadata || {});
+    if (withSnapshot) {
+      const snap = captureSnapshotB64();
+      if (snap) payloadMeta.snapshot_b64 = snap;
+    }
+
     try {
       await fetch('/api/sessions/' + encodeURIComponent(cfg.attemptId) + '/proctor/event', {
         method: 'POST',
@@ -42,7 +67,7 @@
         body: JSON.stringify({
           event_type: eventType,
           severity: severity || 'warning',
-          metadata: Object.assign({ client_time: timeStampNow() }, metadata || {})
+          metadata: payloadMeta
         })
       });
     } catch (_) {}
@@ -52,19 +77,37 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       const ts = timeStampNow();
+      setStatus('Tab switch logged', 'warn');
       logEvent(
         'tab_switch',
         'warning',
         `You left the exam tab at ${ts}. It's been logged for review.`,
-        { hidden_at: ts }
+        { hidden_at: ts },
+        false
       );
     }
   });
 
-  // 2. Client-side camera + MediaPipe Face Detector
+  function mountPreview(hostId) {
+    const host = document.getElementById(hostId);
+    if (!host || !stream) return null;
+    const v = document.createElement('video');
+    v.setAttribute('playsinline', 'true');
+    v.muted = true;
+    v.autoplay = true;
+    v.srcObject = stream;
+    v.style.cssText = 'width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block';
+    host.innerHTML = '';
+    host.appendChild(v);
+    v.play().catch(() => {});
+    return v;
+  }
+
+  // 2. Client-side camera + MediaPipe Face Detector (face count + head-turn keypoints)
   async function startCameraProctoring() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      logEvent('camera_unavailable', 'info', '', { reason: 'no_getUserMedia' });
+      setStatus('Camera unavailable', 'warn');
+      logEvent('camera_unavailable', 'info', '', { reason: 'no_getUserMedia' }, false);
       return;
     }
     try {
@@ -73,33 +116,33 @@
         audio: false
       });
     } catch (err) {
+      setStatus('Camera blocked', 'warn');
       logEvent(
         'camera_denied',
         'warning',
         'Camera permission was declined. This has been noted for review.',
-        { error: String(err && err.name || 'denied') }
+        { error: String(err && err.name || 'denied') },
+        false
       );
       return;
     }
 
-    // Attach live mini preview to Monitoring pill if present, else hidden offscreen video
-    const previewHost = document.getElementById('proctorMiniCam');
-    videoEl = document.createElement('video');
-    videoEl.setAttribute('playsinline', 'true');
-    videoEl.muted = true;
-    videoEl.autoplay = true;
-    videoEl.srcObject = stream;
-    if (previewHost) {
-      previewHost.innerHTML = '';
-      videoEl.style.cssText = 'width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block';
-      previewHost.appendChild(videoEl);
-    } else {
-      videoEl.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
-      document.body.appendChild(videoEl);
+    const vDesk = mountPreview('proctorMiniCam');
+    const vMob = mountPreview('proctorMiniCamMob');
+    // Pick whichever video element is actually visible (or create hidden fallback)
+    primaryVideo = (window.innerWidth < 1024 ? (vMob || vDesk) : (vDesk || vMob));
+    if (!primaryVideo) {
+      primaryVideo = document.createElement('video');
+      primaryVideo.setAttribute('playsinline', 'true');
+      primaryVideo.muted = true;
+      primaryVideo.autoplay = true;
+      primaryVideo.srcObject = stream;
+      primaryVideo.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
+      document.body.appendChild(primaryVideo);
+      primaryVideo.play().catch(() => {});
     }
-    try { await videoEl.play(); } catch (_) {}
+    setStatus('Camera active · Watching', 'ok');
 
-    // Load MediaPipe Vision FaceDetector (100% browser WASM, free, lightweight)
     try {
       const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
       const fileset = await vision.FilesetResolver.forVisionTasks(
@@ -114,35 +157,73 @@
       });
       scanTimer = setInterval(runFaceCheck, SCAN_INTERVAL_MS);
     } catch (_) {
-      // If CDN is unreachable on offline/restricted network, tab-switch monitoring still runs cleanly
+      // Camera preview & tab-switch detection still run even if CDN is unreachable
     }
   }
 
+  function isLookingAway(detection) {
+    // BlazeFace keypoints: [0]=rightEye, [1]=leftEye, [2]=noseTip
+    const kps = detection && detection.keypoints;
+    if (!kps || kps.length < 3) return false;
+    const rx = kps[0].x, lx = kps[1].x, nx = kps[2].x;
+    const eyeSpan = Math.abs(lx - rx);
+    if (eyeSpan < 0.02) return false;
+    const minX = Math.min(rx, lx);
+    const noseRatio = (nx - minX) / eyeSpan;
+    // Centered face has noseRatio ~ 0.35..0.65; turned sharply left/right pushes it < 0.12 or > 0.88
+    return noseRatio < 0.12 || noseRatio > 0.88;
+  }
+
   function runFaceCheck() {
-    if (!detector || !videoEl || videoEl.readyState < 2 || document.hidden) return;
+    if (!detector || !primaryVideo || primaryVideo.readyState < 2 || document.hidden) return;
     try {
-      const res = detector.detectForVideo(videoEl, performance.now());
-      const count = (res && res.detections) ? res.detections.length : 0;
+      const res = detector.detectForVideo(primaryVideo, performance.now());
+      const detections = (res && res.detections) || [];
+      const count = detections.length;
+
       if (count === 0) {
         absentStreak += 1;
+        lookAwayStreak = 0;
+        setStatus('Face not visible', 'warn');
         if (absentStreak >= 2) {
           logEvent(
             'face_absent',
             'warning',
             'Your face was not visible in the camera. This has been noted for review.',
-            { consecutive_misses: absentStreak }
+            { consecutive_misses: absentStreak },
+            true
           );
           absentStreak = 0;
         }
+      } else if (count > 1) {
+        absentStreak = 0;
+        lookAwayStreak = 0;
+        setStatus(`${count} faces detected`, 'warn');
+        logEvent(
+          'multiple_faces',
+          'high',
+          'More than one face appeared in view. This has been noted for review.',
+          { face_count: count },
+          true
+        );
       } else {
         absentStreak = 0;
-        if (count > 1) {
-          logEvent(
-            'multiple_faces',
-            'high',
-            'More than one face appeared in view. This has been noted for review.',
-            { face_count: count }
-          );
+        if (isLookingAway(detections[0])) {
+          lookAwayStreak += 1;
+          setStatus('Looking away', 'warn');
+          if (lookAwayStreak >= 2) {
+            logEvent(
+              'looking_away',
+              'warning',
+              'You appeared to look away from the screen. This has been noted for review.',
+              { consecutive_turns: lookAwayStreak },
+              true
+            );
+            lookAwayStreak = 0;
+          }
+        } else {
+          lookAwayStreak = 0;
+          setStatus('Camera active · Face OK', 'ok');
         }
       }
     } catch (_) {}

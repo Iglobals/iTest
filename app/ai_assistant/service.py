@@ -12,6 +12,40 @@ from app.services.entitlement_service import get_student_entitlement_summary
 from app.services.scoring_service import resolve_correct_display
 
 
+_CACHED_GEMINI_MODEL: str | None = None
+
+
+def _discover_gemini_models(gemini_key: str) -> list[str]:
+    """Query Google's ListModels API to find live generateContent Flash models for this key."""
+    try:
+        r = requests.get(
+            f'https://generativelanguage.googleapis.com/v1beta/models?key={gemini_key}',
+            timeout=10,
+        )
+        if not r.ok:
+            return []
+        models = r.json().get('models') or []
+        flash_names = []
+        other_names = []
+        for m in models:
+            methods = m.get('supportedGenerationMethods') or []
+            if 'generateContent' not in methods:
+                continue
+            name = (m.get('name') or '').replace('models/', '').strip()
+            if not name or 'embedding' in name or 'imagen' in name or 'veo' in name:
+                continue
+            if 'flash' in name:
+                flash_names.append(name)
+            elif 'gemini' in name:
+                other_names.append(name)
+        # Prefer newest flash models first (sort descending by version)
+        flash_names.sort(reverse=True)
+        other_names.sort(reverse=True)
+        return (flash_names + other_names)[:6]
+    except Exception:
+        return []
+
+
 def _today_usage_count(user_id: str) -> int:
     start_of_day = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     return AIConversation.query.filter(
@@ -108,40 +142,49 @@ def ask_academic_assistant(user, prompt: str, subject_id: int | None = None,
     recent_turns.reverse()
 
     if gemini_key:
-        preferred = (current_app.config.get('AI_MODEL') or os.environ.get('AI_MODEL') or 'gemini-2.5-flash').strip()
-        candidate_models = [preferred] + [
-            m for m in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash')
-            if m != preferred
-        ]
+        global _CACHED_GEMINI_MODEL
+        preferred = (current_app.config.get('AI_MODEL') or os.environ.get('AI_MODEL') or _CACHED_GEMINI_MODEL or '').strip()
+        defaults = ('gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite')
+        candidate_models = ([preferred] if preferred else []) + [m for m in defaults if m != preferred]
         contents = []
         for turn in recent_turns:
             contents.append({'role': 'user', 'parts': [{'text': turn.prompt[:1000]}]})
             contents.append({'role': 'model', 'parts': [{'text': turn.response[:1500]}]})
         contents.append({'role': 'user', 'parts': [{'text': prompt}]})
-        for model in candidate_models:
-            try:
-                resp = requests.post(
-                    f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}',
-                    json={
-                        'systemInstruction': {'parts': [{'text': system_prompt}]},
-                        'contents': contents,
-                        'generationConfig': {'temperature': 0.35, 'maxOutputTokens': 1024},
-                    },
-                    timeout=22,
-                )
-                if resp.ok:
-                    payload = resp.json()
-                    cands = payload.get('candidates') or []
-                    if cands:
-                        answer_text = cands[0]['content']['parts'][0]['text']
-                        provider = 'gemini'
-                        tokens_used = (payload.get('usageMetadata') or {}).get('totalTokenCount', 0)
-                        break
-                else:
-                    current_app.logger.warning('Gemini %s failed (%s): %s', model, resp.status_code, resp.text[:300])
-            except Exception as exc:
-                current_app.logger.warning('Gemini %s exception: %s', model, exc)
-                answer_text = None
+
+        def _try_gemini(model_list):
+            nonlocal answer_text, provider, tokens_used
+            global _CACHED_GEMINI_MODEL
+            for model in model_list:
+                try:
+                    resp = requests.post(
+                        f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}',
+                        json={
+                            'systemInstruction': {'parts': [{'text': system_prompt}]},
+                            'contents': contents,
+                            'generationConfig': {'temperature': 0.35, 'maxOutputTokens': 1024},
+                        },
+                        timeout=22,
+                    )
+                    if resp.ok:
+                        payload = resp.json()
+                        cands = payload.get('candidates') or []
+                        if cands:
+                            answer_text = cands[0]['content']['parts'][0]['text']
+                            provider = 'gemini'
+                            tokens_used = (payload.get('usageMetadata') or {}).get('totalTokenCount', 0)
+                            _CACHED_GEMINI_MODEL = model
+                            return True
+                    else:
+                        current_app.logger.warning('Gemini %s failed (%s): %s', model, resp.status_code, resp.text[:300])
+                except Exception as exc:
+                    current_app.logger.warning('Gemini %s exception: %s', model, exc)
+            return False
+
+        if not _try_gemini(candidate_models):
+            discovered = [m for m in _discover_gemini_models(gemini_key) if m not in candidate_models]
+            if discovered:
+                _try_gemini(discovered)
 
     if not answer_text and openai_key:
         try:

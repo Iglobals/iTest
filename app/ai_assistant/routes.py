@@ -69,9 +69,13 @@ def status():
     ai_enabled = get_bool_setting('ai_assistant_enabled', True)
     masked = (gemini_key[:6] + '...' + gemini_key[-4:]) if len(gemini_key) > 12 else ('set' if gemini_key else '')
 
+    from app.ai_assistant.service import _discover_gemini_models
     probe = {'ok': False, 'detail': 'No GEMINI_API_KEY found in Vercel environment variables.'}
+    available_models = []
     if gemini_key:
-        for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'):
+        available_models = _discover_gemini_models(gemini_key)
+        test_models = list(dict.fromkeys(['gemini-3.8-flash', 'gemini-2.5-flash'] + available_models))[:5]
+        for model in test_models:
             try:
                 r = requests.post(
                     f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}',
@@ -90,5 +94,6 @@ def status():
         'gemini_key_present': bool(gemini_key),
         'gemini_key_preview': masked,
         'openai_key_present': bool(openai_key),
+        'available_gemini_models': available_models,
         'gemini_live_probe': probe,
     })

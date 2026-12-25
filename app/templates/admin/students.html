@@ -77,6 +77,7 @@
             <button type="submit" class="btn btn-obsidian btn-sm">Filter</button>
         </form>
 
+        <div class="table-scroll">
         <table class="clean-table">
             <thead><tr><th>User</th><th>Role</th><th>Status</th><th></th></tr></thead>
             <tbody>
@@ -93,6 +94,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        </div>
     </div>
 
     <div class="surface-card">
@@ -154,6 +156,7 @@
 
 <div class="surface-card">
     <div class="card-title-row"><h2>Recent Entitlements &amp; Grants</h2></div>
+    <div class="table-scroll">
     <table class="clean-table">
         <thead><tr><th>Email</th><th>Scope / Subject</th><th>Source</th><th>Expires</th><th>Status</th><th></th></tr></thead>
         <tbody>
@@ -176,5 +179,6 @@
             {% endfor %}
         </tbody>
     </table>
+    </div>
 </div>
 {% endblock %}

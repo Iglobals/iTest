@@ -108,31 +108,37 @@ def ask_academic_assistant(user, prompt: str, subject_id: int | None = None,
     recent_turns.reverse()
 
     if gemini_key:
-        try:
-            model = (current_app.config.get('AI_MODEL') or os.environ.get('AI_MODEL') or 'gemini-2.5-flash').strip()
-            contents = []
-            for turn in recent_turns:
-                contents.append({'role': 'user', 'parts': [{'text': turn.prompt[:1000]}]})
-                contents.append({'role': 'model', 'parts': [{'text': turn.response[:1500]}]})
-            contents.append({'role': 'user', 'parts': [{'text': prompt}]})
-            resp = requests.post(
-                f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}',
-                json={
-                    'systemInstruction': {'parts': [{'text': system_prompt}]},
-                    'contents': contents,
-                    'generationConfig': {'temperature': 0.35, 'maxOutputTokens': 1024},
-                },
-                timeout=22,
-            )
-            if resp.ok:
-                payload = resp.json()
-                cands = payload.get('candidates') or []
-                if cands:
-                    answer_text = cands[0]['content']['parts'][0]['text']
-                    provider = 'gemini'
-                    tokens_used = (payload.get('usageMetadata') or {}).get('totalTokenCount', 0)
-        except Exception:
-            answer_text = None
+        preferred = (current_app.config.get('AI_MODEL') or os.environ.get('AI_MODEL') or 'gemini-2.5-flash').strip()
+        candidate_models = [preferred] + [m for m in ('gemini-2.5-flash', 'gemini-2.0-flash') if m != preferred]
+        contents = []
+        for turn in recent_turns:
+            contents.append({'role': 'user', 'parts': [{'text': turn.prompt[:1000]}]})
+            contents.append({'role': 'model', 'parts': [{'text': turn.response[:1500]}]})
+        contents.append({'role': 'user', 'parts': [{'text': prompt}]})
+        for model in candidate_models:
+            try:
+                resp = requests.post(
+                    f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}',
+                    json={
+                        'systemInstruction': {'parts': [{'text': system_prompt}]},
+                        'contents': contents,
+                        'generationConfig': {'temperature': 0.35, 'maxOutputTokens': 1024},
+                    },
+                    timeout=22,
+                )
+                if resp.ok:
+                    payload = resp.json()
+                    cands = payload.get('candidates') or []
+                    if cands:
+                        answer_text = cands[0]['content']['parts'][0]['text']
+                        provider = 'gemini'
+                        tokens_used = (payload.get('usageMetadata') or {}).get('totalTokenCount', 0)
+                        break
+                else:
+                    current_app.logger.warning('Gemini %s failed (%s): %s', model, resp.status_code, resp.text[:300])
+            except Exception as exc:
+                current_app.logger.warning('Gemini %s exception: %s', model, exc)
+                answer_text = None
 
     if not answer_text and openai_key:
         try:

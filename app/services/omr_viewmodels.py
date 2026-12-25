@@ -1028,10 +1028,15 @@ def build_assistant_vm(user, qa_screen: str = '') -> dict:
     monthly_limit = get_int_setting('ai_daily_prompt_limit', 40)
     pct = min(100, int(round((today_cnt / max(1, monthly_limit)) * 100)))
 
+    ai_live = bool(
+        (current_app.config.get('GEMINI_API_KEY') or '').strip()
+        or (current_app.config.get('OPENAI_API_KEY') or '').strip()
+    )
     return {
         'shell': shell,
         'is_start': is_start,
         'ai_enabled': ai_enabled,
+        'ai_live': ai_live,
         'title': recent_msgs[-1].prompt[:42] if recent_msgs else f"{top_t} study help",
         'ctx_pills': [(shell['cat_code'], False), (top_s, False), (top_t, True)],
         'demo_conversation': False,
@@ -1722,7 +1727,7 @@ def build_exam_instructions_vm(user, assessment: Assessment | None = None, qa_sc
         'dur_short': dur_short,
         'dur_label': dur_label,
         'pass_pct': f"{int(assessment.passing_score_pct or 50)}%",
-        'proctored': bool(assessment.proctoring_enabled and proctor_global),
+        'proctored': bool(proctor_global or assessment.proctoring_enabled),
         'is_live': True,
         'assessment_id': assessment.id,
     }
@@ -1859,7 +1864,7 @@ def build_exam_take_vm(user, attempt: AssessmentAttempt | None = None, time_rema
     ans_cnt = sum(1 for q in ordered_qs if str(q.get('id')) in draft_ans and str(draft_ans.get(str(q.get('id')))).strip() != '')
     unans_cnt = max(0, len(ordered_qs) - ans_cnt)
     proctor_global = get_bool_setting('proctoring_phase_enabled', False)
-    is_proc = bool(attempt.assessment and attempt.assessment.proctoring_enabled and proctor_global)
+    is_proc = bool(attempt.mode != 'practice' and (proctor_global or (attempt.assessment and attempt.assessment.proctoring_enabled)))
 
     return {
         'shell': shell,

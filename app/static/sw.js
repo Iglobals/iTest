@@ -1,12 +1,12 @@
 /* iTEST Progressive Web App Service Worker (Instant Shell + Stale-While-Revalidate + Web Push) */
-const CACHE_NAME = 'itest-pwa-v8';
-const PAGE_CACHE = 'itest-pages-v8';
+const CACHE_NAME = 'itest-pwa-v9';
+const PAGE_CACHE = 'itest-pages-v9';
 const SHELL_ASSETS = [
   '/static/css/tokens.css?v=3.3',
   '/static/css/app.css?v=3.3',
   '/static/css/landing.css?v=3.3',
   '/static/css/landing-v3.css?v=3.5',
-  '/static/css/omr-runtime.css?v=3.8',
+  '/static/css/omr-runtime.css?v=3.9',
   '/static/js/omr-content.js?v=1',
   '/static/js/omr-ui.js?v=3.6',
   '/static/brand/itest-2-tick-color.svg',

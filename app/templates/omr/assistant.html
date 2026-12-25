@@ -225,13 +225,40 @@ function appendAiRow(thread, prompt) {
     : 'display:flex;gap:10px;align-items:flex-start';
   row.innerHTML = prompt
     ? '<div class="omr-ai-msg" style="max-width:90%;border-radius:22px 22px 6px 22px;background:var(--ink);color:var(--paper);padding:12px 16px;font-size:15px"></div>'
-    : '<span class="sq shade" style="width:32px;height:32px;border-radius:50%;flex:none" aria-hidden="true">✦</span><div class="omr-ai-copy" style="flex:1;font-size:15px;line-height:1.55"></div>';
+    : '<span class="sq shade omr-ai-avatar" style="width:32px;height:32px;border-radius:50%;flex:none" aria-hidden="true"><span>✦</span></span><div class="omr-ai-copy" style="flex:1;font-size:15px;line-height:1.55"></div>';
   thread.append(row);
   return row.lastElementChild;
 }
 function showAiRow(thread, row) {
   if (thread.id === 'deskAiThread') thread.scrollTop = thread.scrollHeight;
   else row.scrollIntoView({ block: 'nearest' });
+}
+const AI_THINKING_STEPS = [
+  'Thinking…',
+  'Checking your syllabus & IES Keypoints…',
+  'Working through the steps…',
+  'Putting your answer together…',
+  'Almost ready…'
+];
+function startThinkingAnimation(resultEl) {
+  const avatar = resultEl.previousElementSibling;
+  if (avatar) avatar.classList.add('is-thinking');
+  resultEl.setAttribute('role', 'status');
+  resultEl.innerHTML =
+    '<div class="omr-ai-thinking">' +
+      '<span class="omr-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>' +
+      '<span data-thinking-label>' + AI_THINKING_STEPS[0] + '</span>' +
+    '</div>';
+  let stepIdx = 0;
+  const timer = setInterval(() => {
+    stepIdx = Math.min(stepIdx + 1, AI_THINKING_STEPS.length - 1);
+    const lbl = resultEl.querySelector('[data-thinking-label]');
+    if (lbl) lbl.textContent = AI_THINKING_STEPS[stepIdx];
+  }, 2400);
+  return () => {
+    clearInterval(timer);
+    if (avatar) avatar.classList.remove('is-thinking');
+  };
 }
 document.querySelectorAll('[data-ai-markdown]').forEach(el => omrRenderMarkdown(el, el.textContent));
 document.querySelectorAll('[data-ai-prompt]').forEach(button => {
@@ -266,8 +293,7 @@ async function sendAiPrompt(e, scope) {
   if (scope === 'mob') inp.blur();
   appendAiRow(thread, true).textContent = prompt;
   const result = appendAiRow(thread, false);
-  result.setAttribute('role', 'status');
-  result.textContent = 'Thinking…';
+  const stopThinking = startThinkingAnimation(result);
   showAiRow(thread, result);
   try {
     const res = await fetch('/api/ai/ask', {
@@ -280,6 +306,7 @@ async function sendAiPrompt(e, scope) {
     if (!res.ok || !data.success || typeof data.reply !== 'string' || !data.reply.trim()) {
       throw new Error(data.error || 'Could not get a reply. Please try again.');
     }
+    stopThinking();
     omrRenderMarkdown(result, data.reply);
     if (data.provider === 'grounded-study-engine') {
       const caption = document.createElement('p');
@@ -288,10 +315,12 @@ async function sendAiPrompt(e, scope) {
       result.append(caption);
     }
   } catch (error) {
+    stopThinking();
     result.textContent = error instanceof SyntaxError || error instanceof TypeError || error.name === 'TimeoutError'
       ? 'Could not reach the assistant. Please try again.' : error.message;
     if (!inp.value) inp.value = prompt;
   } finally {
+    stopThinking();
     aiSending = false;
     buttons.forEach(button => button.disabled = false);
     showAiRow(thread, result);

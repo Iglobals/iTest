@@ -33,29 +33,39 @@
 {% endmacro %}
 
 {% macro cam_preview(h=330) %}
-<div style="position:relative;height:{{ h }}px;border-radius:28px;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,#4A4B44,#1A1B18)">
-  <video data-cam-video autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none"></video>
-  <div style="position:absolute;left:50%;top:22%;transform:translateX(-50%);width:{{ (h*0.3)|int }}px;height:{{ (h*0.36)|int }}px;border-radius:50%;background:radial-gradient(60% 60% at 45% 40%,#8B8A80,#5A5A52)"></div>
-  <div style="position:absolute;left:50%;bottom:-{{ (h*0.12)|int }}px;transform:translateX(-50%);width:{{ (h*0.7)|int }}px;height:{{ (h*0.4)|int }}px;border-radius:50% 50% 0 0;background:radial-gradient(60% 80% at 50% 20%,#6E6D64,#3B3B35)"></div>
-  <div style="position:absolute;left:50%;top:14%;transform:translateX(-50%);width:{{ (h*0.46)|int }}px;height:{{ (h*0.52)|int }}px">
+<div data-cam-box style="position:relative;height:{{ h }}px;border-radius:28px;overflow:hidden;background:radial-gradient(120% 90% at 50% 30%,#4A4B44,#1A1B18)">
+  <video data-cam-video autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none"></video>
+  <div data-cam-placeholder style="position:absolute;inset:0">
+    <div style="position:absolute;left:50%;top:22%;transform:translateX(-50%);width:{{ (h*0.3)|int }}px;height:{{ (h*0.36)|int }}px;border-radius:50%;background:radial-gradient(60% 60% at 45% 40%,#8B8A80,#5A5A52)"></div>
+    <div style="position:absolute;left:50%;bottom:-{{ (h*0.12)|int }}px;transform:translateX(-50%);width:{{ (h*0.7)|int }}px;height:{{ (h*0.4)|int }}px;border-radius:50% 50% 0 0;background:radial-gradient(60% 80% at 50% 20%,#6E6D64,#3B3B35)"></div>
+  </div>
+  <div style="position:absolute;left:50%;top:14%;transform:translateX(-50%);width:{{ (h*0.46)|int }}px;height:{{ (h*0.52)|int }}px;pointer-events:none">
     <i style="position:absolute;width:30px;height:30px;border:solid var(--shade);top:0;left:0;border-width:3px 0 0 3px;border-radius:18px 0 0 0"></i>
     <i style="position:absolute;width:30px;height:30px;border:solid var(--shade);top:0;right:0;border-width:3px 3px 0 0;border-radius:0 18px 0 0"></i>
     <i style="position:absolute;width:30px;height:30px;border:solid var(--shade);bottom:0;left:0;border-width:0 0 3px 3px;border-radius:0 0 0 18px"></i>
     <i style="position:absolute;width:30px;height:30px;border:solid var(--shade);bottom:0;right:0;border-width:0 3px 3px 0;border-radius:0 0 18px 0"></i>
   </div>
-  <div style="position:absolute;left:14px;top:14px" class="pill pill-shade">{{ omr_icon('scan-face') }}Face detected</div>
-  <div style="position:absolute;right:14px;top:14px" class="pill" style="background:rgba(0,0,0,.45);color:#fff"><span style="width:7px;height:7px;border-radius:50%;background:var(--coral)"></span>Live</div>
-  <div style="position:absolute;left:0;right:0;bottom:14px;text-align:center;color:rgba(255,255,255,.75)" class="t-xs">Preview only. Nothing is recorded until the exam starts.</div>
+  <div data-cam-badge style="position:absolute;left:14px;top:14px" class="pill pill-shade">{{ omr_icon('scan-face') }}<span data-cam-badge-text>{{ 'Face detected' if vm.shell.qa_mode else 'Starting camera…' }}</span></div>
+  <div data-cam-live style="position:absolute;right:14px;top:14px;background:rgba(0,0,0,.45);color:#fff" class="pill"><span style="width:7px;height:7px;border-radius:50%;background:var(--coral)"></span><span data-cam-live-text>Live</span></div>
+  <button type="button" data-cam-retry class="btn btn-shade" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;z-index:3">Allow camera</button>
+  <div data-cam-caption style="position:absolute;left:12px;right:12px;bottom:14px;text-align:center;color:rgba(255,255,255,.85);text-shadow:0 1px 4px rgba(0,0,0,.65)" class="t-xs">Preview only. Nothing is recorded until the exam starts.</div>
 </div>
 {% endmacro %}
 
 {% macro checks_list() %}
-<div class="stack" style="--gap:0">
-  {% for t, s, ok in [('Camera access','Allowed',1),('Face in frame','Detected',1),('Only you in view','1 face',1),('Lighting','Good',1),('Full screen','Tap Start to enter',0)] %}
-  <div class="lrow" style="padding:12px 0">
-    <span class="bub {{ 'on' if ok else '' }}" style="--s:22px">{% if ok %}{{ omr_icon('check', 'width:12px;height:12px;stroke-width:3;position:relative;z-index:1') }}{% endif %}</span>
+<div class="stack" style="--gap:0" data-proctor-checks>
+  {% set live = not vm.shell.qa_mode %}
+  {% for key, t, s, ok in [
+    ('camera','Camera access','Checking…' if live else 'Allowed', 0 if live else 1),
+    ('face','Face in frame','Waiting for camera' if live else 'Detected', 0 if live else 1),
+    ('single','Only you in view','Waiting for camera' if live else '1 face', 0 if live else 1),
+    ('lighting','Lighting','Checking…' if live else 'Good', 0 if live else 1),
+    ('fullscreen','Full screen','Tap Start to enter', 0)
+  ] %}
+  <div class="lrow" style="padding:12px 0" data-check-row="{{ key }}">
+    <span class="bub {{ 'on' if ok else '' }}" style="--s:22px" data-check-bub>{% if ok %}{{ omr_icon('check', 'width:12px;height:12px;stroke-width:3;position:relative;z-index:1') }}{% endif %}</span>
     <span style="flex:1;font-weight:550;font-size:14.5px">{{ t }}</span>
-    <span class="t-sm {{ 'muted' if ok else '' }}">{{ s }}</span>
+    <span class="t-sm {{ 'muted' if ok else '' }}" data-check-status>{{ s }}</span>
   </div>
   {% endfor %}
 </div>
@@ -104,7 +114,7 @@
       <div>
         {{ consent_body(true) }}
         <div class="row" style="gap:10px;margin-top:24px">
-          <a href="/mocks/{{ vm.mock_id }}/preparing" class="btn btn-ink btn-lg">Start proctored exam · 90:00 <span class="arrow">{{ omr_icon('arrow-right') }}</span></a>
+          <a href="/mocks/{{ vm.mock_id }}/preparing" data-start-proctored class="btn btn-ink btn-lg">Start proctored exam · 90:00 <span class="arrow">{{ omr_icon('arrow-right') }}</span></a>
           <a href="/practice" class="btn btn-lg">Practise without camera</a>
         </div>
       </div>
@@ -130,7 +140,7 @@
       <div class="card" style="margin-top:12px;padding:2px 16px">{{ checks_list() }}</div>
     </div>
     <div style="position:fixed;left:0;right:0;bottom:0;padding:14px 20px 32px;background:var(--paper)">
-      <a href="/mocks/{{ vm.mock_id }}/preparing" class="btn btn-ink btn-lg btn-block">Start proctored exam · 90:00</a>
+      <a href="/mocks/{{ vm.mock_id }}/preparing" data-start-proctored class="btn btn-ink btn-lg btn-block">Start proctored exam · 90:00</a>
     </div>
     {% else %}
     <div class="m-top">
@@ -145,5 +155,194 @@
     {% endif %}
   </div>
 </div>
+{% endif %}
+
+{% if not vm.shell.qa_mode and vm.mode != 'report' %}
+<script>
+(function initLiveProctorChecks() {
+  const CHECK_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="position:relative;z-index:1"><polyline points="20 6 9 17 4 12"/></svg>';
+  let mediaStream = null;
+  let detector = null;
+  let scanTimer = null;
+  let activeBox = null;
+  let cameraReady = false;
+
+  function getVisibleRoot() {
+    const boxes = [...document.querySelectorAll('[data-cam-box]')];
+    return boxes.find(el => el.offsetParent !== null && el.getBoundingClientRect().width > 0) || null;
+  }
+
+  function setRow(key, statusText, state) {
+    document.querySelectorAll('[data-check-row="' + key + '"]').forEach(row => {
+      const bub = row.querySelector('[data-check-bub]');
+      const st = row.querySelector('[data-check-status]');
+      if (bub) {
+        bub.classList.remove('on', 'bad');
+        bub.innerHTML = '';
+        if (state === 'ok') {
+          bub.classList.add('on');
+          bub.innerHTML = CHECK_SVG;
+        } else if (state === 'bad') {
+          bub.classList.add('bad');
+        }
+      }
+      if (st) {
+        st.textContent = statusText;
+        st.style.color = state === 'bad' ? '#B8381A' : '';
+      }
+    });
+  }
+
+  function setBadge(text, warn) {
+    document.querySelectorAll('[data-cam-badge]').forEach(el => {
+      el.classList.toggle('pill-shade', !warn);
+      el.style.background = warn ? 'var(--coral-3)' : '';
+      el.style.color = warn ? '#B8381A' : '';
+      const span = el.querySelector('[data-cam-badge-text]');
+      if (span) span.textContent = text;
+    });
+  }
+
+  function measureLuma(video) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 48; c.height = 36;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(video, 0, 0, 48, 36);
+      const data = ctx.getImageData(0, 0, 48, 36).data;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      }
+      return sum / (48 * 36);
+    } catch (_) {
+      return 120;
+    }
+  }
+
+  async function loadFaceDetector() {
+    try {
+      const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+      const fileset = await vision.FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+      );
+      detector = await vision.FaceDetector.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
+          delegate: 'GPU'
+        },
+        runningMode: 'VIDEO',
+        minDetectionConfidence: 0.45
+      });
+    } catch (_) {
+      detector = null;
+    }
+  }
+
+  function runCheckTick(video) {
+    if (!video || video.readyState < 2 || !video.videoWidth) return;
+    const luma = measureLuma(video);
+    if (luma < 36) {
+      setRow('lighting', 'Too dark — face a light', 'bad');
+    } else {
+      setRow('lighting', 'Good', 'ok');
+    }
+    if (!detector) {
+      setBadge('Camera ready', false);
+      setRow('face', 'Live video active', 'ok');
+      setRow('single', 'Camera active', 'ok');
+      return;
+    }
+    try {
+      const res = detector.detectForVideo(video, performance.now());
+      const count = (res && res.detections) ? res.detections.length : 0;
+      if (count === 1) {
+        setBadge('Face detected', false);
+        setRow('face', 'Detected', 'ok');
+        setRow('single', '1 face', 'ok');
+      } else if (count === 0) {
+        setBadge('No face in frame', true);
+        setRow('face', 'Move into frame', 'bad');
+        setRow('single', '0 faces', 'bad');
+      } else {
+        setBadge(count + ' faces in view', true);
+        setRow('face', 'Detected', 'ok');
+        setRow('single', count + ' faces — only you allowed', 'bad');
+      }
+    } catch (_) {}
+  }
+
+  async function startCamera() {
+    activeBox = getVisibleRoot();
+    if (!activeBox) return;
+    const video = activeBox.querySelector('[data-cam-video]');
+    const placeholder = activeBox.querySelector('[data-cam-placeholder]');
+    const retryBtn = activeBox.querySelector('[data-cam-retry]');
+    if (retryBtn) retryBtn.style.display = 'none';
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setBadge('Camera unavailable', true);
+      setRow('camera', 'Not supported in this browser', 'bad');
+      return;
+    }
+    setBadge('Requesting camera…', false);
+    setRow('camera', 'Requesting permission…', 'pending');
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      cameraReady = true;
+      if (video) {
+        video.srcObject = mediaStream;
+        video.style.display = 'block';
+        await video.play().catch(() => {});
+      }
+      if (placeholder) placeholder.style.display = 'none';
+      setRow('camera', 'Allowed', 'ok');
+      setBadge('Checking face…', false);
+      await loadFaceDetector();
+      runCheckTick(video);
+      clearInterval(scanTimer);
+      scanTimer = setInterval(() => runCheckTick(video), 1200);
+    } catch (err) {
+      cameraReady = false;
+      setBadge('Camera blocked', true);
+      setRow('camera', 'Blocked — tap Allow camera', 'bad');
+      setRow('face', 'Camera required', 'bad');
+      setRow('single', 'Camera required', 'bad');
+      setRow('lighting', 'Camera required', 'bad');
+      if (retryBtn) retryBtn.style.display = 'inline-flex';
+    }
+  }
+
+  document.querySelectorAll('[data-cam-retry]').forEach(btn => {
+    btn.addEventListener('click', () => startCamera());
+  });
+
+  document.querySelectorAll('[data-start-proctored]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      if (!cameraReady && getVisibleRoot()) {
+        e.preventDefault();
+        startCamera();
+      }
+    });
+  });
+
+  function stopCamera() {
+    clearInterval(scanTimer);
+    if (mediaStream) {
+      mediaStream.getTracks().forEach(t => t.stop());
+      mediaStream = null;
+    }
+  }
+
+  window.addEventListener('pagehide', stopCamera);
+  window.addEventListener('beforeunload', stopCamera);
+  if (getVisibleRoot()) {
+    startCamera();
+  }
+})();
+</script>
 {% endif %}
 {% endblock %}

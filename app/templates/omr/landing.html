@@ -82,7 +82,7 @@
           <div class="l3-hero-micro">Runs in your browser. No app to install.</div>
 
           <a href="/link-ies" class="l3-hero-ies">
-            <span class="l3-ies-dot">IES</span>
+            {{ ies_logo_img(26, 'IGLOBALS Educational Services (IES)') }}
             <span>Bought Keypoints from IES? <b style="color:var(--ink)">iTEST is already yours.</b></span>
           </a>
         </div>
@@ -424,7 +424,10 @@
       <div class="l3-bento-top">
         <div class="l3-kp-card l3-hatch-lime">
           <div class="l3-kp-copy">
-            <div class="l3-eyebrow" style="color:var(--ink);margin-bottom:6px">IES Keypoints eBooks</div>
+            <div style="display:inline-flex;align-items:center;gap:8px;margin-bottom:8px">
+              {{ ies_logo_img(24, 'IGLOBALS Educational Services (IES)') }}
+              <div class="l3-eyebrow" style="color:var(--ink);margin:0">IES Keypoints eBooks</div>
+            </div>
             <h3>Your eBooks, inside.</h3>
             <p>If you bought Keypoints from IES, iTEST is already yours. Log in with the same account.</p>
             <div class="l3-kp-pills">
@@ -433,8 +436,14 @@
             </div>
             <a href="/link-ies" class="l3-underline-link">Link my IES account</a>
           </div>
-          <div class="l3-kp-phone">
-            <img src="{{ url_for('static', filename='img/screens/M-66-keypoints.png') }}" alt="Keypoints eBooks library in iTEST" loading="lazy">
+          <div class="l3-kp-phone" style="display:flex;align-items:flex-end;justify-content:center;gap:10px;padding:18px 14px 10px;background:rgba(20,21,18,.08);border-radius:24px;overflow:hidden">
+            {% for ek in ['jupeb-chemistry', 'jupeb-physics', 'jupeb-biology'] %}
+            {% set cov = ies_book_cover(exam_key=ek) %}
+            {% if cov %}
+            <img src="{{ cov.cover_url }}" alt="{{ cov.title }}" loading="lazy" decoding="async"
+                 style="width:31%;aspect-ratio:3/4;object-fit:cover;border-radius:6px 12px 12px 6px;box-shadow:0 12px 26px rgba(20,21,18,.26);border:1px solid rgba(255,255,255,.45);transform:{{ 'translateY(-10px) scale(1.04)' if loop.index == 2 else 'none' }}">
+            {% endif %}
+            {% endfor %}
           </div>
         </div>
 
@@ -501,7 +510,7 @@
 
           <a href="/link-ies" class="l3-ies-box">
             <div style="display:flex;align-items:center;gap:14px">
-              <span class="l3-ies-dot" style="width:36px;height:36px;font-size:11px">IES</span>
+              {{ ies_logo_img(36, 'IGLOBALS Educational Services (IES)') }}
               <div style="font-size:13.5px;line-height:1.45;color:var(--ink-2)">
                 <b style="color:var(--ink)">Already bought Keypoints?</b> You already have iTEST. Log in with your IES account.
               </div>
@@ -511,8 +520,9 @@
             </span>
           </a>
 
-          <div style="font-size:12.5px;color:var(--ink-3)">
-            Built by IGLOBALS Educational Services, the team behind IES Keypoints eBooks.
+          <div style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-3)">
+            {{ ies_logo_img(20, 'IGLOBALS Educational Services (IES)') }}
+            <span>Built by IGLOBALS Educational Services, the team behind IES Keypoints eBooks.</span>
           </div>
         </div>
 

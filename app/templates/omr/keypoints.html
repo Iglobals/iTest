@@ -4,19 +4,29 @@
 {% block body %}
 {% set sh = vm.shell %}
 
-{% macro book_cover(name, tone, prog, w=150) %}
+{% macro book_cover(book, w=150) %}
+{% set name = book.name %}
+{% set tone = book.tone %}
+{% set prog = book.prog %}
 {% set bg = 'var(--ink)' if tone=='c' else ('var(--shade)' if tone=='p' else '#fff') %}
 {% set fg = 'var(--shade)' if tone=='c' else 'var(--ink)' %}
 <a href="{{ sh.keypoints_url }}" target="_blank" rel="noopener" style="width:{{ w }}px;flex:none;display:block">
-  <div style="height:{{ (w*1.32)|int }}px;border-radius:8px 16px 16px 8px;background:{{ bg }};color:{{ fg }};padding:14px 14px 14px 20px;position:relative;box-shadow:var(--e2);overflow:hidden">
-    <i style="position:absolute;left:6px;top:0;bottom:0;width:2px;background:rgba(0,0,0,.12)"></i>
-    <div class="mono" style="font-size:9.5px;letter-spacing:.12em;opacity:.7">IES · {{ sh.cat_code }}</div>
-    <div class="d3" style="font-size:{{ (w/7)|round(1) }}px;margin-top:8px;line-height:1">{{ name }}</div>
-    <div style="position:absolute;left:20px;bottom:14px;font-family:var(--display);font-weight:800;font-size:{{ (w/6.5)|round(1) }}px;letter-spacing:-.04em;opacity:.9">Keypoints</div>
-    <div style="position:absolute;right:-24px;top:{{ (w*0.48)|int }}px;width:{{ (w*0.55)|int }}px;height:{{ (w*0.55)|int }}px;border-radius:50%;border:2px solid currentColor;opacity:.18"></div>
+  <div style="height:{{ (w*1.36)|int }}px;border-radius:8px 16px 16px 8px;background:{{ bg }};color:{{ fg }};position:relative;box-shadow:var(--e2);overflow:hidden">
+    {% if book.cover_url %}
+    <img src="{{ book.cover_url }}" alt="{{ book.cover_title }}" loading="lazy" decoding="async"
+         style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block"
+         onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+    {% endif %}
+    <div style="position:absolute;inset:0;padding:14px 14px 14px 20px;display:{{ 'none' if book.cover_url else 'block' }}">
+      <div class="mono" style="font-size:9.5px;letter-spacing:.12em;opacity:.7">IES · {{ sh.cat_code }}</div>
+      <div class="d3" style="font-size:{{ (w/7)|round(1) }}px;margin-top:8px;line-height:1">{{ name }}</div>
+      <div style="position:absolute;left:20px;bottom:14px;font-family:var(--display);font-weight:800;font-size:{{ (w/6.5)|round(1) }}px;letter-spacing:-.04em;opacity:.9">Keypoints</div>
+      <div style="position:absolute;right:-24px;top:{{ (w*0.48)|int }}px;width:{{ (w*0.55)|int }}px;height:{{ (w*0.55)|int }}px;border-radius:50%;border:2px solid currentColor;opacity:.18"></div>
+    </div>
+    <i style="position:absolute;left:6px;top:0;bottom:0;width:2px;background:rgba(0,0,0,.18);pointer-events:none"></i>
   </div>
   <div class="track" style="margin-top:10px;height:4px"><i style="width:{{ prog }}%"></i></div>
-  <div class="t-xs meta" style="margin-top:5px">{{ prog }}% read</div>
+  <div class="t-xs meta" style="margin-top:5px">{{ name }} · {{ prog }}% read</div>
 </a>
 {% endmacro %}
 
@@ -28,14 +38,14 @@
       {{ desktop_topbar(sh) }}
       <main class="main">
         <div class="row between" style="align-items:flex-end;margin-top:6px">
-          <div><div class="eyebrow">Included in your package</div><h1 class="d2" style="font-size:52px;margin-top:10px">Keypoints library</h1></div>
+          <div><div class="row" style="gap:8px">{{ ies_logo_img(24) }}<span class="eyebrow">Included in your IES package</span></div><h1 class="d2" style="font-size:52px;margin-top:10px">Keypoints library</h1></div>
           <span class="pill pill-white" style="height:36px">{{ omr_icon('badge-check') }}{{ vm.unlocked_label }}</span>
         </div>
 
         <div style="display:grid;grid-template-columns:auto 1fr;gap:40px;margin-top:28px">
           <div>
-            <div style="display:flex;gap:22px">
-              {% for nm, tn, pr in vm.books %}{{ book_cover(nm, tn, pr, 190) }}{% endfor %}
+            <div style="display:flex;gap:22px;flex-wrap:wrap">
+              {% for b in vm.books %}{{ book_cover(b, 186) }}{% endfor %}
             </div>
             <div class="card" style="margin-top:22px;padding:22px 24px;width:614px">
               <div class="row between"><span class="eyebrow">Continue reading · {{ vm.continue_reading.subject }}</span><span class="mono t-xs meta">{{ vm.continue_reading.meta }}</span></div>
@@ -77,7 +87,7 @@
     <h1 class="m-title" style="font-size:36px">Keypoints</h1>
     <p class="muted" style="padding:8px 20px 0">Your IES eBooks, linked to the topics you practise.</p>
     <div style="display:flex;gap:14px;padding:20px 20px 4px;overflow-x:auto">
-      {% for nm, tn, pr in vm.books %}{{ book_cover(nm, tn, pr, 140) }}{% endfor %}
+      {% for b in vm.books %}{{ book_cover(b, 140) }}{% endfor %}
     </div>
     <div class="m-body" style="padding-bottom:40px">
       <div class="eyebrow" style="margin-top:22px">Read next · from your weak areas</div>

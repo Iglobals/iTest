@@ -64,6 +64,13 @@ def create_app(config_name='default'):
         omr_sparkle_svg,
         omr_squig_svg,
     )
+    from app.services.ies_assets import (
+        IES_LOGO_LOCAL_URL,
+        IES_LOGO_PUBLIC_URL,
+        get_ies_book_cover,
+        get_ies_logo_url,
+        ies_logo_img,
+    )
     app.jinja_env.globals.update(
         omr_icon=omr_icon,
         omr_logo=omr_logo,
@@ -72,6 +79,11 @@ def create_app(config_name='default'):
         omr_squig_svg=omr_squig_svg,
         omr_sparkle_svg=omr_sparkle_svg,
         omr_line_chart=omr_line_chart,
+        ies_logo_url=get_ies_logo_url,
+        ies_logo_img=ies_logo_img,
+        ies_book_cover=get_ies_book_cover,
+        IES_LOGO_LOCAL_URL=IES_LOGO_LOCAL_URL,
+        IES_LOGO_PUBLIC_URL=IES_LOGO_PUBLIC_URL,
     )
 
     @app.route('/health')

@@ -1120,12 +1120,30 @@ def build_subscription_vm(user, qa_screen: str = '') -> dict:
 
 
 def build_keypoints_vm(user, qa_screen: str = '') -> dict:
+    from app.services.ies_assets import get_ies_book_cover
+
     shell = build_shell_vm(user, qa_screen=qa_screen)
     if qa_screen:
+        qa_books = []
+        for nm, tn, pr, ek in [
+            ('Chemistry', 'c', 46, 'jupeb-chemistry'),
+            ('Physics', 'p', 31, 'jupeb-physics'),
+            ('Biology', 'b', 58, 'jupeb-biology'),
+        ]:
+            cov = get_ies_book_cover(exam_key=ek, subject_name=nm)
+            qa_books.append({
+                'name': nm,
+                'tone': tn,
+                'prog': pr,
+                'exam_key': ek,
+                'cover_url': cov['cover_url'] if cov else '',
+                'cover_title': cov['title'] if cov else f'JUPEB Keypoints for {nm}',
+            })
         return {
             'shell': shell,
             'unlocked_label': '3 eBooks unlocked',
-            'books': [('Chemistry', 'c', 46), ('Physics', 'p', 31), ('Biology', 'b', 58)],
+            'books': qa_books,
+            'combo_book': get_ies_book_cover(exam_keys=['jupeb-physics', 'jupeb-chemistry', 'jupeb-biology']),
             'continue_reading': {
                 'subject': 'Chemistry',
                 'meta': 'Electrolysis · section 3 of 7',
@@ -1150,12 +1168,45 @@ def build_keypoints_vm(user, qa_screen: str = '') -> dict:
 
     analytics = shell['_analytics']
     subjs = analytics.get('subject_stats') or []
+    subj_ids = [s.get('subject_id') for s in subjs if s.get('subject_id')]
+    subj_map = {
+        s.id: s for s in Subject.query.filter(Subject.id.in_(subj_ids)).all()
+    } if subj_ids else {}
+
     books = []
-    for idx, s in enumerate(subjs[:3]):
+    matched_exam_keys = []
+    for idx, s in enumerate(subjs[:6]):
         prog = min(100, max(12, int(round(float(s.get('accuracy_pct') or 25)))))
-        books.append((s['name'], glyph_tone(idx), prog))
+        subj_row = subj_map.get(s.get('subject_id'))
+        ek = (subj_row.catalog_key if subj_row and subj_row.catalog_key else '') or ''
+        cov = get_ies_book_cover(exam_key=ek, subject_name=s['name'])
+        if ek:
+            matched_exam_keys.append(ek)
+        books.append({
+            'name': s['name'],
+            'tone': glyph_tone(idx),
+            'prog': prog,
+            'exam_key': ek,
+            'cover_url': cov['cover_url'] if cov else '',
+            'cover_title': cov['title'] if cov else f"JUPEB Keypoints for {s['name']}",
+        })
     if not books:
-        books = [('Chemistry', 'c', 0), ('Physics', 'p', 0), ('Biology', 'b', 0)]
+        for nm, tn, ek in [
+            ('Chemistry', 'c', 'jupeb-chemistry'),
+            ('Physics', 'p', 'jupeb-physics'),
+            ('Biology', 'b', 'jupeb-biology'),
+        ]:
+            cov = get_ies_book_cover(exam_key=ek, subject_name=nm)
+            books.append({
+                'name': nm,
+                'tone': tn,
+                'prog': 0,
+                'exam_key': ek,
+                'cover_url': cov['cover_url'] if cov else '',
+                'cover_title': cov['title'] if cov else f'JUPEB Keypoints for {nm}',
+            })
+
+    combo_book = get_ies_book_cover(exam_keys=matched_exam_keys) if len(matched_exam_keys) >= 3 else None
 
     weak = analytics.get('weak_areas') or []
     rn_mob, rn_desk = [], []
@@ -1169,11 +1220,12 @@ def build_keypoints_vm(user, qa_screen: str = '') -> dict:
         rn_mob.append((code, tone, w['topic_name'], f"{w['subject_name']} · {w['topic_name']} · {acc}%", b, p_url, kp_url))
         rn_desk.append((code, tone, w['topic_name'], f"{w['subject_name']} · practise after reading: {w['topic_name']}, {acc}%", b, p_url, kp_url))
 
-    first_b = books[0][0]
+    first_b = books[0]['name']
     return {
         'shell': shell,
         'unlocked_label': f"{len(books)} eBook{'s' if len(books) != 1 else ''} linked",
         'books': books,
+        'combo_book': combo_book,
         'continue_reading': {
             'subject': first_b,
             'meta': f"{shell['cat_code']} · {shell['session_name']}",

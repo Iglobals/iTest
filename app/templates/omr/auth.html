@@ -12,7 +12,7 @@
 
 {% macro ies_btn(label='Continue with your IES account') %}
 <a class="btn btn-white btn-block btn-lg" href="/auth/login" style="justify-content:flex-start;padding:0 8px 0 8px;gap:12px">
-  <span class="sq ink" style="width:40px;height:40px;border-radius:50%;font-family:var(--display);font-weight:800;font-size:13px">IES</span>
+  {{ ies_logo_img(40, 'IGLOBALS Educational Services (IES)') }}
   <span style="flex:1;text-align:left;font-size:15px">{{ label }}</span>
   {{ omr_icon('chevron-right', 'color:var(--ink-3)') }}
 </a>
@@ -147,7 +147,7 @@
 
 {% macro link_ies_body() %}
 <div class="row" style="gap:10px">
-  <span class="sq ink" style="width:52px;height:52px;border-radius:50%;font-family:var(--display);font-weight:800;font-size:15px">IES</span>
+  {{ ies_logo_img(52, 'IGLOBALS Educational Services (IES)', 'box-shadow:var(--e1);padding:4px;') }}
   <span style="width:28px;border-top:2px dashed var(--line-2)"></span>
   <span style="width:52px;height:52px;border-radius:50%;background:var(--card);box-shadow:var(--e1);display:grid;place-items:center">{{ omr_logo(13) }}</span>
 </div>
